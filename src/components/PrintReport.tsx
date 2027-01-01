@@ -11,6 +11,7 @@ interface PrintReportProps {
   cleanedData: CleanedCompanyData;
   auditLog: AuditLogEntry[];
   story: CompanyStoryModel;
+  unitFixApplied?: boolean;
   onExitPrintView: () => void;
 }
 
@@ -18,6 +19,7 @@ export function PrintReport({
   cleanedData,
   auditLog,
   story,
+  unitFixApplied = true,
   onExitPrintView,
 }: PrintReportProps) {
   return (
@@ -77,10 +79,20 @@ export function PrintReport({
       </header>
 
       {/* Executive Snapshot */}
-      <ExecutiveSnapshot snapshot={story.snapshot} />
+      <ExecutiveSnapshot
+        snapshot={story.snapshot}
+        healthStats={cleanedData.healthStats}
+        cleanFilingsCount={cleanedData.events.length}
+        unitFixApplied={unitFixApplied}
+      />
 
       {/* Chart */}
-      <RevenueProfitChart series={story.chartSeries} forceMode="absolute" compact />
+      <RevenueProfitChart
+        series={story.chartSeries}
+        forceMode="revenue"
+        compact
+        unitFixApplied={unitFixApplied}
+      />
 
       {/* Financial Summary Table */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 print:break-inside-avoid">

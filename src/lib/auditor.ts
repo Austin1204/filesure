@@ -18,7 +18,11 @@ export interface AuditLogEntry {
   affectedRecord: string;
   financialYear: string | null;
   issue: string;
+  plainTitle?: string;
   detail: string;
+  rawDiff?: string;
+  normalizedDiff?: string;
+  isUnitFixable?: boolean;
 }
 
 export interface DirectorRecord {
@@ -204,12 +208,20 @@ function formatInrShort(amount: number | null): string {
   return `${sign}₹${abs.toLocaleString('en-IN')}`;
 }
 
+export interface AuditOptions {
+  applySuspectedUnitFix?: boolean;
+}
+
 /**
  * Deterministic Data Quality & Reconciliation Engine.
  * Inspects raw MCA-style JSON filings, detects hidden anomalies without
  * silently dropping bad records, and produces both cleanedData and auditLog.
  */
-export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult {
+export function auditCompanyFilings(
+  dataset: ParsedCompanyDataset,
+  options: AuditOptions = {}
+): AuditResult {
+  const applySuspectedUnitFix = options.applySuspectedUnitFix ?? true;
   const auditLog: AuditLogEntry[] = [];
   let logSeq = 1;
   const pushLog = (entry: Omit<AuditLogEntry, 'id'>) => {
@@ -266,7 +278,10 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
         affectedRecord: `${id} (${form})`,
         financialYear: fyParsed?.fy ?? null,
         issue: 'Non-ISO date format normalized',
-        detail: `Filed date "${dateRes.original}" used DD/MM/YYYY format instead of ISO YYYY-MM-DD. Normalized to ${dateRes.iso}.`,
+        plainTitle: `Incorrect date format auto-corrected (standardized to ${dateRes.iso})`,
+        detail: `The filing date "${dateRes.original}" used a DD/MM/YYYY format instead of standard YYYY-MM-DD. We automatically standardized it to ${dateRes.iso}.`,
+        rawDiff: `filed: "${dateRes.original}"`,
+        normalizedDiff: `filed: "${dateRes.iso}"`,
       });
     }
 
@@ -310,7 +325,10 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
           affectedRecord: `${id} (${form})`,
           financialYear: fyParsed?.fy ?? null,
           issue: `Duplicate filing removed (${id})`,
-          detail: `Filing ${id} (${form}${fyParsed ? `, FY ${fyParsed.fy}` : ''}) appeared twice with identical figures (raw dates "${existing.rawFiled}" and "${dateRes.original}"). Kept one canonical record.`,
+          plainTitle: `Duplicate copy of ${form} (${id}) merged cleanly`,
+          detail: `Filing ${id} (${form}${fyParsed ? `, FY ${fyParsed.fy}` : ''}) appeared twice with identical numbers. We kept one clean copy so it isn't counted twice.`,
+          rawDiff: `2 identical records (${existing.rawFiled} & ${dateRes.original})`,
+          normalizedDiff: `1 canonical record kept`,
         });
         continue;
       }
@@ -533,7 +551,10 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
         affectedRecord: `${loan.repaidId ?? 'Loan'} vs ${loan.registeredId ?? 'Loan'}`,
         financialYear: null,
         issue: 'Loan repaid before registration date',
-        detail: `Loan from ${loan.lender} (${formatInrShort(loan.amountInr)}) shows repayment on ${loan.repaidDate} (${loan.repaidId}), which is ${daysBetween(loan.repaidDate, loan.registeredDate)} days before registration on ${loan.registeredDate} (${loan.registeredId}).`,
+        plainTitle: `Discrepancy: Loan shown as repaid before it was registered (Needs review)`,
+        detail: `The loan from ${loan.lender} (${formatInrShort(loan.amountInr)}) shows a repayment date of ${loan.repaidDate} (${loan.repaidId}), which is ${daysBetween(loan.repaidDate, loan.registeredDate)} days earlier than its registration date ${loan.registeredDate} (${loan.registeredId}).`,
+        rawDiff: `Repaid ${loan.repaidDate} < Registered ${loan.registeredDate}`,
+        normalizedDiff: `Flagged for CA / legal date verification`,
       });
     }
   }
@@ -620,7 +641,10 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
           affectedRecord: `FY ${fy}`,
           financialYear: fy,
           issue: `Missing Accounts filing for FY ${fy}`,
-          detail: `No Accounts filing was found for FY ${fy} between FY ${minYear}-${String((minYear + 1) % 100).padStart(2, '0')} and FY ${maxYear}-${String((maxYear + 1) % 100).padStart(2, '0')}. Marked as a reporting gap.`,
+          plainTitle: `Missing financial statement for FY ${fy} (Action needed)`,
+          detail: `No Accounts filing was found on record for FY ${fy}. This creates a gap in the company's multi-year financial story.`,
+          rawDiff: `FY ${fy} Accounts: Not found`,
+          normalizedDiff: `Marked as Missing Filing gap`,
         });
 
         financialYears.push({
@@ -676,7 +700,10 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
           affectedRecord: `${original.id} → ${chosenAcc.id}`,
           financialYear: fy,
           issue: `Revised Accounts superseded original (FY ${fy})`,
-          detail: `Original filing ${original.id} (${original.filedIso ?? 'unknown'}, Revenue ${formatInrShort(origRev)}) was superseded by revised filing ${chosenAcc.id} (${chosenAcc.filedIso ?? 'unknown'}, Revenue ${formatInrShort(newRev)}).`,
+          plainTitle: `Updated numbers used: Revised FY ${fy} filing replaced original`,
+          detail: `Original filing ${original.id} (Revenue ${formatInrShort(origRev)}) was replaced by revised filing ${chosenAcc.id} (Revenue ${formatInrShort(newRev)}).`,
+          rawDiff: `${original.id}: Revenue ${formatInrShort(origRev)}`,
+          normalizedDiff: `${chosenAcc.id} (Revised): Revenue ${formatInrShort(newRev)}`,
         });
       }
 
@@ -850,11 +877,20 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
       scaledRatioNext <= 4
     ) {
       const rawRevDisplay = formatInrShort(curr.revenueInr);
-      curr.revenueInr = scaledIfCrores;
-      if (curr.profitInr !== null) curr.profitInr = curr.profitInr * 100;
-      if (curr.expensesInr !== null) curr.expensesInr = curr.expensesInr * 100;
-      curr.reconciledUnit = 'crores';
-      curr.isUnitReconciled = true;
+      const suspectedScaledRev = formatInrShort(scaledIfCrores);
+      if (applySuspectedUnitFix) {
+        curr.revenueInr = scaledIfCrores;
+        if (curr.profitInr !== null) {
+          curr.profitInr = Math.round(curr.profitInr * 100 * 100) / 100;
+        }
+        if (curr.expensesInr !== null) {
+          curr.expensesInr = Math.round(curr.expensesInr * 100 * 100) / 100;
+        }
+        curr.reconciledUnit = 'crores';
+        curr.isUnitReconciled = true;
+      } else {
+        curr.isUnitReconciled = true;
+      }
       curr.status = 'flagged';
 
       const accEvent = working.find((w) => w.id === curr.accountsFilingId);
@@ -866,7 +902,17 @@ export function auditCompanyFilings(dataset: ParsedCompanyDataset): AuditResult 
         affectedRecord: `${curr.accountsFilingId ?? 'Accounts'} (FY ${curr.fy})`,
         financialYear: curr.fy,
         issue: `Probable unit mislabel: "lakhs" vs "crores" (FY ${curr.fy})`,
-        detail: `Raw filing ${curr.accountsFilingId} reports revenue as ${rawRevDisplay} (labeled "lakhs"), an implausible 98%+ drop between FY ${prev.fy} (${formatInrShort(prev.revenueInr)}) and FY ${next.fy} (${formatInrShort(next.revenueInr)}). Reconciled as Crores (${formatInrShort(curr.revenueInr)}) in the cleaned series.`,
+        plainTitle: `Suspected unit typo in FY ${curr.fy}: "Lakhs" appears to be "Crores"`,
+        detail: `Filing ${curr.accountsFilingId} lists revenue as ${rawRevDisplay} ("lakhs"), an unlikely 98%+ drop between FY ${prev.fy} (${formatInrShort(prev.revenueInr)}) and FY ${next.fy} (${formatInrShort(next.revenueInr)}). ${
+          applySuspectedUnitFix
+            ? `Auto-adjusted to Crores (${suspectedScaledRev}) for an accurate trend.`
+            : `Showing raw Lakhs value (${rawRevDisplay}). Click "Fix Now" to preview ${suspectedScaledRev}.`
+        }`,
+        rawDiff: `unit: "lakhs", revenue: ${rawRevDisplay}`,
+        normalizedDiff: applySuspectedUnitFix
+          ? `unit: "crores", revenue: ${suspectedScaledRev}`
+          : `Unadjusted (raw): ${rawRevDisplay} [suspected ${suspectedScaledRev}]`,
+        isUnitFixable: true,
       });
     }
   }
