@@ -4,6 +4,7 @@ import type { CompanyStoryModel } from '../lib/story';
 import { formatInr, formatPct } from '../lib/story';
 import { AuditLog } from './AuditLog';
 import { ExecutiveSnapshot } from './ExecutiveSnapshot';
+import { GovernanceStrip } from './GovernanceStrip';
 import { RevenueProfitChart } from './RevenueProfitChart';
 import { Timeline } from './Timeline';
 
@@ -157,6 +158,9 @@ export function PrintReport({
 
       {/* Timeline (full, unpaginated for print) */}
       <Timeline groups={story.timelineGroups} disablePagination />
+
+      {/* Governance & Capital Events */}
+      <GovernanceStrip cleanedData={cleanedData} />
     </div>
   );
 }

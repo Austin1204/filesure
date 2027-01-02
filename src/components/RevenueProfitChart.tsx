@@ -163,26 +163,27 @@ export function RevenueProfitChart({
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
                     dataKey="fy"
-                    tick={{ fill: '#475569', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 10 }}
+                    tickFormatter={(v: string) => `${v.slice(2)}`}
                     axisLine={{ stroke: '#CBD5E1' }}
                     tickLine={false}
                   />
                   <YAxis
                     yAxisId="margin"
-                    tick={{ fill: '#059669', fontSize: 11 }}
+                    tick={{ fill: '#059669', fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v: number) => `${v}%`}
-                    width={46}
+                    width={38}
                   />
                   <YAxis
                     yAxisId="growth"
                     orientation="right"
-                    tick={{ fill: '#1E3A8A', fontSize: 11 }}
+                    tick={{ fill: '#1E3A8A', fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v: number) => `${v}%`}
-                    width={50}
+                    width={42}
                   />
                   <ReferenceLine yAxisId="margin" y={0} stroke="#94A3B8" strokeWidth={1} />
                   {missingYears.map((fy) => (
@@ -196,7 +197,7 @@ export function RevenueProfitChart({
                       stroke="#F59E0B"
                       strokeDasharray="4 4"
                       label={{
-                        value: 'Missing Filing',
+                        value: 'Gap',
                         position: 'insideTop',
                         fill: '#92400E',
                         fontSize: 10,
@@ -272,12 +273,13 @@ export function RevenueProfitChart({
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
                     dataKey="fy"
-                    tick={{ fill: '#475569', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 10 }}
+                    tickFormatter={(v: string) => `${v.slice(2)}`}
                     axisLine={{ stroke: '#CBD5E1' }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: '#475569', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 10 }}
                     axisLine={false}
                     tickLine={false}
                     domain={[
@@ -286,7 +288,7 @@ export function RevenueProfitChart({
                       'auto',
                     ]}
                     tickFormatter={(v: number) => `₹${v}L`}
-                    width={56}
+                    width={48}
                   />
                   <ReferenceLine y={0} stroke="#94A3B8" strokeWidth={1} />
                   {missingYears.map((fy) => (
@@ -299,7 +301,7 @@ export function RevenueProfitChart({
                       stroke="#F59E0B"
                       strokeDasharray="4 4"
                       label={{
-                        value: 'Missing Filing',
+                        value: 'Gap',
                         position: 'insideTop',
                         fill: '#92400E',
                         fontSize: 10,

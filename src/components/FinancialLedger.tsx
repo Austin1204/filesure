@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import type { CleanedCompanyData } from '../lib/auditor';
 import type { ChartSeriesPoint } from '../lib/story';
 import { formatInr, formatPct } from '../lib/story';
@@ -90,9 +91,15 @@ export function FinancialLedger({
                     {formatPct(row.marginPct, false)}
                   </td>
                   <td className="px-2.5 py-2.5 text-center" title={statusTitle}>
-                    <span
-                      className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`}
-                    />
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`}
+                      />
+                      <ChevronRight
+                        className="h-3 w-3 text-slate-300 group-hover:text-blue-900"
+                        strokeWidth={1.75}
+                      />
+                    </span>
                   </td>
                 </tr>
               );

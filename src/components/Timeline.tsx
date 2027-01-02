@@ -210,6 +210,7 @@ export function Timeline({
           {visibleGroups.map((group) => {
             const isHighlighted = highlightedFy === group.groupKey;
             const isExpanded = disablePagination || expandedKeys.has(group.groupKey);
+            const hasCriticalAnomaly = group.anomalies.some((a) => a.severity === 'error');
             const hasGrowth =
               !group.isMissingAccounts &&
               group.revenueFormatted &&
@@ -231,9 +232,11 @@ export function Timeline({
                   className={`absolute -left-[23px] top-4 h-3 w-3 rounded-full border-2 border-white ${
                     group.isMissingAccounts
                       ? 'bg-amber-500'
-                      : isHighlighted
-                        ? 'bg-blue-900'
-                        : 'bg-slate-400'
+                      : hasCriticalAnomaly
+                        ? 'bg-rose-600'
+                        : isHighlighted
+                          ? 'bg-blue-900'
+                          : 'bg-slate-400'
                   }`}
                 />
 

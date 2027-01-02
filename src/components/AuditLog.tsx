@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -15,6 +15,7 @@ import type { AuditLogEntry, AuditSeverity, DataHealthStats } from '../lib/audit
 interface AuditLogProps {
   auditLog: AuditLogEntry[];
   healthStats: DataHealthStats;
+  companyName?: string;
   unitFixApplied?: boolean;
   onToggleUnitFix?: () => void;
   disablePagination?: boolean;
@@ -57,14 +58,35 @@ const SEVERITY_META: Record<
 export function AuditLog({
   auditLog,
   healthStats,
+  companyName = 'default',
   unitFixApplied = true,
   onToggleUnitFix,
   disablePagination = false,
 }: AuditLogProps) {
+  const storageKey = `filesure-resolved:${companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const [filter, setFilter] = useState<AuditUrgencyFilter>('all');
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => new Set());
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
+    const firstCritical = auditLog.find((l) => l.severity === 'error');
+    return firstCritical ? new Set([firstCritical.id]) : new Set();
+  });
+  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? new Set(JSON.parse(saved) as string[]) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setResolvedIds(saved ? new Set(JSON.parse(saved) as string[]) : new Set());
+    } catch {
+      setResolvedIds(new Set());
+    }
+  }, [storageKey]);
 
   const isResolved = (entry: AuditLogEntry) =>
     resolvedIds.has(entry.id) || (entry.isUnitFixable && unitFixApplied);
@@ -103,6 +125,11 @@ export function AuditLog({
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore storage quota errors
+      }
       return next;
     });
   };
@@ -158,7 +185,7 @@ export function AuditLog({
         </div>
 
         {/* Urgency Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0 print:hidden">
           {filterButtons.map((btn) => (
             <button
               key={btn.id}
@@ -167,7 +194,7 @@ export function AuditLog({
                 setFilter(btn.id);
                 setPage(1);
               }}
-              className={`min-h-[48px] rounded-md border px-3 py-1.5 text-xs font-medium transition-colors tabular-nums lg:min-h-0 lg:py-1 ${
+              className={`min-h-[40px] shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums lg:min-h-0 ${
                 filter === btn.id
                   ? 'border-blue-900 bg-blue-900 text-white'
                   : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'

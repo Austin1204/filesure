@@ -130,69 +130,69 @@ export function ExecutiveSnapshot({
               {statusMeta.subtext}
             </p>
           </div>
-          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-            {unitFixApplied ? 'Unit Fix: On' : 'Raw Units'}
-          </span>
-        </div>
-      </div>
-
-      {/* Mobile KPI Customizer Bar (< lg) */}
-      <div className="flex items-center justify-between gap-2 lg:hidden print:hidden">
-        <button
-          type="button"
-          onClick={() => setShowCustomize((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700"
-        >
-          <SlidersHorizontal className="h-3 w-3 text-blue-900" strokeWidth={1.75} />
-          Customize KPIs
-        </button>
-
-        <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setMobileLayout('grid')}
-            className={`rounded px-2 py-0.5 font-medium ${
-              mobileLayout === 'grid' ? 'bg-blue-900 text-white' : 'text-slate-600'
-            }`}
-          >
-            2×2 Grid
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileLayout('swipe')}
-            className={`rounded px-2 py-0.5 font-medium ${
-              mobileLayout === 'swipe' ? 'bg-blue-900 text-white' : 'text-slate-600'
-            }`}
-          >
-            Swipe
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+              {unitFixApplied ? 'Unit Fix: On' : 'Raw Units'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowCustomize((v) => !v)}
+              aria-label="Customize mobile KPIs"
+              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 lg:hidden print:hidden"
+            >
+              <SlidersHorizontal className="h-3 w-3 text-blue-900" strokeWidth={1.75} />
+              Customize
+            </button>
+          </div>
         </div>
       </div>
 
       {showCustomize && (
-        <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white p-2.5 lg:hidden print:hidden">
-          {(
-            [
-              { key: 'revenue', label: 'Revenue' },
-              { key: 'profit', label: 'Net Profit' },
-              { key: 'filings', label: 'Filings' },
-              { key: 'health', label: 'Health Score' },
-            ] as const
-          ).map(({ key, label }) => (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 lg:hidden print:hidden">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { key: 'revenue', label: 'Revenue' },
+                { key: 'profit', label: 'Net Profit' },
+                { key: 'filings', label: 'Filings' },
+                { key: 'health', label: 'Health Score' },
+              ] as const
+            ).map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => toggleKpi(key)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                  visibleKpis[key]
+                    ? 'border-blue-900 bg-blue-50 text-blue-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-400'
+                }`}
+              >
+                {visibleKpis[key] ? '✓ ' : '+ '}
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
             <button
-              key={key}
               type="button"
-              onClick={() => toggleKpi(key)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                visibleKpis[key]
-                  ? 'border-blue-900 bg-blue-50 text-blue-900'
-                  : 'border-slate-200 bg-slate-50 text-slate-400'
+              onClick={() => setMobileLayout('grid')}
+              className={`rounded px-2 py-0.5 font-medium ${
+                mobileLayout === 'grid' ? 'bg-blue-900 text-white' : 'text-slate-600'
               }`}
             >
-              {visibleKpis[key] ? '✓ ' : '+ '}
-              {label}
+              2×2
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setMobileLayout('swipe')}
+              className={`rounded px-2 py-0.5 font-medium ${
+                mobileLayout === 'swipe' ? 'bg-blue-900 text-white' : 'text-slate-600'
+              }`}
+            >
+              Swipe
+            </button>
+          </div>
         </div>
       )}
 
