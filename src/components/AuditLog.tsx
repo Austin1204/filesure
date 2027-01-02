@@ -3,53 +3,58 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Info,
   ShieldCheck,
-  Wrench,
 } from 'lucide-react';
 import type { AuditLogEntry, AuditSeverity, DataHealthStats } from '../lib/auditor';
 
 interface AuditLogProps {
   auditLog: AuditLogEntry[];
   healthStats: DataHealthStats;
-  companyName?: string;
+  resolvedIds: Set<string>;
+  onToggleResolved: (id: string) => void;
+  focusedIssueId?: string | null;
   unitFixApplied?: boolean;
-  onToggleUnitFix?: () => void;
   disablePagination?: boolean;
 }
 
 type AuditUrgencyFilter = 'all' | 'immediate' | 'warnings' | 'clear';
 
-const PAGE_SIZE = 4;
+const PAGE_SIZE = 6;
 
 const SEVERITY_META: Record<
   AuditSeverity,
   {
-    label: string;
+    label: 'Critical' | 'Warning' | 'Info';
+    rank: number;
     badgeClass: string;
-    Icon: typeof ShieldCheck;
+    Icon: typeof AlertCircle;
   }
 > = {
   error: {
-    label: 'Needs Fix',
+    label: 'Critical',
+    rank: 0,
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     Icon: AlertCircle,
   },
   warning: {
     label: 'Warning',
+    rank: 1,
     badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
     Icon: AlertTriangle,
   },
   duplicate: {
-    label: 'Merged Copy',
+    label: 'Warning',
+    rank: 1,
     badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    Icon: Copy,
+    Icon: AlertTriangle,
   },
   info: {
-    label: 'Auto-Cleaned',
+    label: 'Info',
+    rank: 2,
     badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
     Icon: Info,
   },
@@ -58,51 +63,59 @@ const SEVERITY_META: Record<
 export function AuditLog({
   auditLog,
   healthStats,
-  companyName = 'default',
+  resolvedIds,
+  onToggleResolved,
+  focusedIssueId = null,
   unitFixApplied = true,
-  onToggleUnitFix,
   disablePagination = false,
 }: AuditLogProps) {
-  const storageKey = `filesure-resolved:${companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const [filter, setFilter] = useState<AuditUrgencyFilter>('all');
+  const [showLegend, setShowLegend] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
     const firstCritical = auditLog.find((l) => l.severity === 'error');
     return firstCritical ? new Set([firstCritical.id]) : new Set();
   });
-  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      return saved ? new Set(JSON.parse(saved) as string[]) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setResolvedIds(saved ? new Set(JSON.parse(saved) as string[]) : new Set());
-    } catch {
-      setResolvedIds(new Set());
+    if (focusedIssueId) {
+      setFilter('all');
+      setExpandedIds((prev) => new Set(prev).add(focusedIssueId));
     }
-  }, [storageKey]);
+  }, [focusedIssueId]);
 
-  const isResolved = (entry: AuditLogEntry) =>
-    resolvedIds.has(entry.id) || (entry.isUnitFixable && unitFixApplied);
+  const getIssueState = (
+    entry: AuditLogEntry
+  ): 'Open' | 'Auto-Fixed' | 'Resolved' => {
+    if (resolvedIds.has(entry.id)) return 'Resolved';
+    if (entry.verificationStatus === 'Auto-Standardized' || entry.severity === 'info') {
+      return 'Auto-Fixed';
+    }
+    if (entry.isUnitFixable && unitFixApplied) return 'Auto-Fixed';
+    return 'Open';
+  };
 
   const matchesFilter = (entry: AuditLogEntry, f: AuditUrgencyFilter) => {
+    const state = getIssueState(entry);
     if (f === 'all') return true;
-    if (f === 'immediate') return entry.severity === 'error' && !isResolved(entry);
+    if (f === 'immediate') return entry.severity === 'error' && state === 'Open';
     if (f === 'warnings')
       return (
         (entry.severity === 'warning' || entry.severity === 'duplicate') &&
-        !isResolved(entry)
+        state === 'Open'
       );
-    return entry.severity === 'info' || isResolved(entry);
+    return state !== 'Open';
   };
 
-  const filtered = auditLog.filter((item) => matchesFilter(item, filter));
+  // Default sort: Open items first, then Critical -> Warning -> Info
+  const sorted = [...auditLog].sort((a, b) => {
+    const stateA = getIssueState(a) === 'Open' ? 0 : 1;
+    const stateB = getIssueState(b) === 'Open' ? 0 : 1;
+    if (stateA !== stateB) return stateA - stateB;
+    return SEVERITY_META[a.severity].rank - SEVERITY_META[b.severity].rank;
+  });
+
+  const filtered = sorted.filter((item) => matchesFilter(item, filter));
   const totalPages = disablePagination
     ? 1
     : Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -111,25 +124,19 @@ export function AuditLog({
     ? filtered
     : filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
+  // Separate open/detailed cards (2-col grid) from compact Auto-Fixed/Info rows
+  const openOrDetailed = visibleRows.filter(
+    (r) => getIssueState(r) === 'Open' || r.severity === 'error' || r.id === focusedIssueId
+  );
+  const compactItems = visibleRows.filter(
+    (r) => !openOrDetailed.includes(r)
+  );
+
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleResolved = (id: string) => {
-    setResolvedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(Array.from(next)));
-      } catch {
-        // ignore storage quota errors
-      }
       return next;
     });
   };
@@ -162,6 +169,29 @@ export function AuditLog({
     },
   ];
 
+  const renderStatePill = (state: 'Open' | 'Auto-Fixed' | 'Resolved') => {
+    if (state === 'Resolved') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+          <Check className="h-3 w-3" strokeWidth={2} />
+          Resolved
+        </span>
+      );
+    }
+    if (state === 'Auto-Fixed') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-900">
+          Auto-Fixed
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
+        Open
+      </span>
+    );
+  };
+
   return (
     <section
       id="audit-log"
@@ -178,9 +208,22 @@ export function AuditLog({
             >
               Audit Issues &amp; Required Fixes
             </h2>
+            <button
+              type="button"
+              onClick={() => setShowLegend((v) => !v)}
+              aria-expanded={showLegend}
+              aria-label="Explain audit severity and state badges"
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-blue-900 print:hidden"
+            >
+              <Info className="h-4 w-4" strokeWidth={1.75} />
+            </button>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Actionable checklist of gaps, typos, and discrepancies found in your filings.
+            Sorted by severity (Critical first). Unit Fix is controlled in the sidebar (currently{' '}
+            <span className="font-mono font-medium text-slate-800">
+              {unitFixApplied ? 'Unit Fix: On' : 'Raw Units'}
+            </span>
+            ).
           </p>
         </div>
 
@@ -205,6 +248,26 @@ export function AuditLog({
           ))}
         </div>
       </div>
+
+      {/* Badge Legend */}
+      {showLegend && (
+        <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 print:hidden">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <span className="font-semibold text-slate-900">Severity:</span>{' '}
+              <span className="text-rose-700 font-medium">Critical</span> (data gap, chronology, or unit error) ·{' '}
+              <span className="text-amber-800 font-medium">Warning</span> (revision, duplicate, date format) ·{' '}
+              <span className="text-slate-700 font-medium">Info</span> (ordering/note).
+            </div>
+            <div>
+              <span className="font-semibold text-slate-900">State:</span>{' '}
+              <span className="font-medium">Open</span> (needs CA/user review) ·{' '}
+              <span className="font-medium text-blue-900">Auto-Fixed</span> (standardized automatically) ·{' '}
+              <span className="font-medium text-emerald-700">Resolved</span> (marked reviewed by you).
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Integrity Breakdown Bar */}
       <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3">
@@ -243,130 +306,236 @@ export function AuditLog({
       {visibleRows.length === 0 ? (
         <div className="mt-4 flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
           <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          No issues in this category.
+          No issues match this filter. Switch to &ldquo;All Issues&rdquo; to view all findings.
         </div>
       ) : (
-        <div
-          className={`mt-4 grid gap-3 ${
-            disablePagination ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
-          }`}
-        >
-          {visibleRows.map((entry) => {
-            const meta = SEVERITY_META[entry.severity];
-            const Icon = meta.Icon;
-            const isOpen = disablePagination || expandedIds.has(entry.id);
-            const resolved = isResolved(entry);
-            const titleText = entry.plainTitle ?? entry.issue;
+        <div className="mt-4 space-y-3">
+          {/* Open / Critical Cards (2-col grid, natural height) */}
+          {openOrDetailed.length > 0 && (
+            <div
+              className={`grid items-start gap-3 ${
+                disablePagination ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+              }`}
+            >
+              {openOrDetailed.map((entry) => {
+                const meta = SEVERITY_META[entry.severity];
+                const Icon = meta.Icon;
+                const state = getIssueState(entry);
+                const isOpen = disablePagination || expandedIds.has(entry.id);
+                const isFocused = focusedIssueId === entry.id;
+                const titleText = entry.plainTitle ?? entry.issue;
 
-            return (
-              <div
-                key={entry.id}
-                className={`rounded-lg border transition-colors ${
-                  resolved
-                    ? 'border-emerald-200 bg-emerald-50/30'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                          resolved
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : meta.badgeClass
-                        }`}
-                      >
-                        {resolved ? (
-                          <Check className="h-3 w-3" strokeWidth={2} />
-                        ) : (
-                          <Icon className="h-3 w-3" strokeWidth={1.75} />
-                        )}
-                        {resolved ? 'Resolved' : meta.label}
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {entry.affectedRecord}
-                        {entry.financialYear ? ` · FY ${entry.financialYear}` : ''}
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-slate-900 sm:text-sm">
-                      {titleText}
-                    </div>
-                  </div>
-
-                  {/* Action-Oriented Controls */}
-                  {!disablePagination && (
-                    <div className="flex flex-wrap items-center gap-2 print:hidden">
-                      {entry.isUnitFixable && onToggleUnitFix && (
-                        <button
-                          type="button"
-                          onClick={onToggleUnitFix}
-                          className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors lg:min-h-0 lg:py-1.5 ${
-                            unitFixApplied
-                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              : 'bg-blue-900 text-white hover:bg-blue-800'
-                          }`}
-                        >
-                          <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          {unitFixApplied ? 'Unit Fix Applied ✓' : 'Fix Now'}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => toggleExpand(entry.id)}
-                        className="inline-flex min-h-[48px] items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 lg:min-h-0 lg:py-1.5"
-                      >
-                        {isOpen ? 'Hide Details' : 'Review Discrepancy'}
-                      </button>
-
-                      {!entry.isUnitFixable && (
-                        <button
-                          type="button"
-                          onClick={() => toggleResolved(entry.id)}
-                          className={`inline-flex min-h-[48px] items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0 lg:py-1.5 ${
-                            resolved
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          {resolved ? 'Resolved ✓' : 'Mark Resolved'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {isOpen && (
-                  <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-3">
-                    <p className="text-xs leading-relaxed text-slate-700">
-                      {entry.detail}
-                    </p>
-                    {(entry.rawDiff || entry.normalizedDiff) && (
-                      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div className="rounded border border-rose-200 bg-rose-50/60 px-3 py-2">
-                          <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-700">
-                            Original Filing Value
-                          </div>
-                          <code className="mt-0.5 block font-mono text-[11px] text-rose-900">
-                            {entry.rawDiff ?? '—'}
-                          </code>
+                return (
+                  <article
+                    key={entry.id}
+                    id={`audit-issue-${entry.id}`}
+                    className={`flex flex-col rounded-lg border transition-colors ${
+                      isFocused
+                        ? 'border-blue-900 ring-1 ring-blue-900/20 bg-white'
+                        : state === 'Resolved'
+                          ? 'border-emerald-200 bg-emerald-50/25'
+                          : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex flex-col gap-2.5 p-4">
+                      {/* 1. Independent Severity + State Badges */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
+                          >
+                            <Icon className="h-3 w-3" strokeWidth={1.75} />
+                            {meta.label}
+                          </span>
+                          {renderStatePill(state)}
                         </div>
-                        <div className="rounded border border-emerald-200 bg-emerald-50/60 px-3 py-2">
-                          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
-                            Cleaned / Recommended Value
+                        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          {entry.id} · {entry.affectedRecord}
+                          {entry.financialYear ? ` · FY ${entry.financialYear}` : ''}
+                        </span>
+                      </div>
+
+                      {/* 2. Issue title */}
+                      <h3 className="text-sm font-semibold leading-snug text-slate-900">
+                        {titleText}
+                      </h3>
+
+                      {/* 3. Short explanation */}
+                      <p className="text-xs leading-relaxed text-slate-600 line-clamp-2">
+                        {entry.detail}
+                      </p>
+
+                      {/* 4. Actions */}
+                      {!disablePagination && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(entry.id)}
+                            aria-expanded={isOpen}
+                            className="inline-flex min-h-[40px] items-center gap-1 rounded-md bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-900/40 lg:min-h-0"
+                          >
+                            {isOpen ? 'Hide Details' : 'Review Discrepancy'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onToggleResolved(entry.id)}
+                            className={`inline-flex min-h-[40px] items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-900/40 lg:min-h-0 ${
+                              state === 'Resolved'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            {state === 'Resolved' ? 'Resolved ✓' : 'Mark Resolved'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 5. Structured Expanded Evidence */}
+                    {isOpen && (
+                      <div className="space-y-2.5 border-t border-slate-200 bg-slate-50/80 p-4 text-xs">
+                        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
+                            <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                              Original Filing Value
+                            </dt>
+                            <dd className="mt-0.5 font-mono text-xs text-slate-900">
+                              {entry.rawDiff ?? 'See details below'}
+                            </dd>
                           </div>
-                          <code className="mt-0.5 block font-mono text-[11px] text-emerald-900">
-                            {entry.normalizedDiff ?? '—'}
-                          </code>
+                          <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
+                            <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                              Proposed / Cleaned Value
+                            </dt>
+                            <dd className="mt-0.5 font-mono text-xs text-blue-900">
+                              {entry.normalizedDiff ?? 'Flagged for manual review'}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="rounded-md border border-slate-200 bg-white px-3 py-2 space-y-1.5">
+                          <div>
+                            <span className="font-semibold text-slate-700">Reason: </span>
+                            <span className="text-slate-600">{entry.detail}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 tabular-nums">
+                            <span>
+                              <strong className="text-slate-700">ID:</strong>{' '}
+                              <span className="font-mono">{entry.id}</span>
+                            </span>
+                            <span>
+                              <strong className="text-slate-700">Filing:</strong>{' '}
+                              <span className="font-mono">{entry.affectedRecord}</span>
+                            </span>
+                            {entry.relatedDate && (
+                              <span>
+                                <strong className="text-slate-700">Date(s):</strong>{' '}
+                                <span className="font-mono">{entry.relatedDate}</span>
+                              </span>
+                            )}
+                            <span>
+                              <strong className="text-slate-700">Review Status:</strong>{' '}
+                              {state === 'Resolved'
+                                ? 'Resolved by user'
+                                : entry.verificationStatus ?? state}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compact Single-Line Summary Rows for Auto-Fixed / Info / Resolved Items */}
+          {compactItems.length > 0 && (
+            <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/50">
+              {compactItems.map((entry) => {
+                const meta = SEVERITY_META[entry.severity];
+                const Icon = meta.Icon;
+                const state = getIssueState(entry);
+                const isOpen = disablePagination || expandedIds.has(entry.id);
+                const titleText = entry.plainTitle ?? entry.issue;
+
+                return (
+                  <div key={entry.id} id={`audit-issue-${entry.id}`} className="p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
+                        >
+                          <Icon className="h-3 w-3" strokeWidth={1.75} />
+                          {meta.label}
+                        </span>
+                        {renderStatePill(state)}
+                        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          {entry.id}
+                        </span>
+                        <span className="text-xs font-medium text-slate-900">
+                          {titleText}
+                        </span>
+                      </div>
+
+                      {!disablePagination && (
+                        <div className="flex items-center gap-2 print:hidden">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(entry.id)}
+                            aria-expanded={isOpen}
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            {isOpen ? 'Hide' : 'Details'}
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                isOpen ? 'rotate-180' : ''
+                              }`}
+                              strokeWidth={1.75}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleResolved(entry.id)}
+                            className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                              state === 'Resolved'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {state === 'Resolved' ? 'Resolved ✓' : 'Mark Resolved'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isOpen && (
+                      <div className="mt-2.5 rounded-md border border-slate-200 bg-white p-3 text-xs text-slate-600">
+                        <p>{entry.detail}</p>
+                        {(entry.rawDiff || entry.normalizedDiff) && (
+                          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 font-mono text-[11px]">
+                            <div>
+                              <span className="font-sans font-semibold text-slate-500">
+                                Original:{' '}
+                              </span>
+                              {entry.rawDiff ?? '—'}
+                            </div>
+                            <div className="text-blue-900">
+                              <span className="font-sans font-semibold text-slate-500">
+                                Cleaned:{' '}
+                              </span>
+                              {entry.normalizedDiff ?? '—'}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -381,7 +550,7 @@ export function AuditLog({
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={safePage === 1}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded border border-slate-200 px-3 py-1 hover:bg-slate-50 disabled:opacity-40 lg:min-h-0"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded border border-slate-200 px-3 py-1 hover:bg-slate-50 disabled:opacity-40 lg:min-h-0"
             >
               <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               Prev
@@ -393,7 +562,7 @@ export function AuditLog({
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={safePage === totalPages}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded border border-slate-200 px-3 py-1 hover:bg-slate-50 disabled:opacity-40 lg:min-h-0"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded border border-slate-200 px-3 py-1 hover:bg-slate-50 disabled:opacity-40 lg:min-h-0"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />

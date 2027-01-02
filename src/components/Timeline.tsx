@@ -3,12 +3,15 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowUpDown,
+  Check,
   ChevronDown,
   Clock,
   FileText,
   Info,
   Landmark,
+  Minus,
   ShieldCheck,
+  TrendingDown,
   TrendingUp,
   UserMinus,
   UserPlus,
@@ -211,10 +214,7 @@ export function Timeline({
             const isHighlighted = highlightedFy === group.groupKey;
             const isExpanded = disablePagination || expandedKeys.has(group.groupKey);
             const hasCriticalAnomaly = group.anomalies.some((a) => a.severity === 'error');
-            const hasGrowth =
-              !group.isMissingAccounts &&
-              group.revenueFormatted &&
-              (group.yoyRevenuePct === null || group.yoyRevenuePct >= 0);
+            const tier = group.performanceTier;
 
             return (
               <div
@@ -228,17 +228,33 @@ export function Timeline({
                       : 'border-slate-200 bg-slate-50/40'
                 }`}
               >
+                {/* Non-color-dependent Rail Indicator */}
                 <span
-                  className={`absolute -left-[23px] top-4 h-3 w-3 rounded-full border-2 border-white ${
+                  aria-hidden="true"
+                  className={`absolute -left-[26px] top-3.5 flex h-4 w-4 items-center justify-center rounded-full border border-white text-white ${
                     group.isMissingAccounts
                       ? 'bg-amber-500'
                       : hasCriticalAnomaly
                         ? 'bg-rose-600'
-                        : isHighlighted
-                          ? 'bg-blue-900'
-                          : 'bg-slate-400'
+                        : tier === 'Declining or Loss-Making'
+                          ? 'bg-rose-500'
+                          : tier === 'Healthy Growth'
+                            ? 'bg-emerald-600'
+                            : 'bg-slate-400'
                   }`}
-                />
+                >
+                  {group.isMissingAccounts ? (
+                    <AlertTriangle className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  ) : hasCriticalAnomaly ? (
+                    <AlertCircle className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  ) : tier === 'Declining or Loss-Making' ? (
+                    <TrendingDown className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  ) : tier === 'Healthy Growth' ? (
+                    <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  ) : (
+                    <Minus className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  )}
+                </span>
 
                 {/* Collapsible FY Header */}
                 <button
@@ -260,9 +276,22 @@ export function Timeline({
                       </span>
                     ) : (
                       <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-800 tabular-nums">
-                        {hasGrowth && group.revenueFormatted && (
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                        {tier === 'Healthy Growth' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                            <TrendingUp className="h-2.5 w-2.5" strokeWidth={2} />
                             Healthy Growth
+                          </span>
+                        )}
+                        {tier === 'Flat' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700">
+                            <Minus className="h-2.5 w-2.5" strokeWidth={2} />
+                            Flat
+                          </span>
+                        )}
+                        {tier === 'Declining or Loss-Making' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700">
+                            <TrendingDown className="h-2.5 w-2.5" strokeWidth={2} />
+                            Declining or Loss-Making
                           </span>
                         )}
                         <span className="text-slate-700">{group.sublabel}</span>

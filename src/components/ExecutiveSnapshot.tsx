@@ -131,6 +131,16 @@ export function ExecutiveSnapshot({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {criticalCount > 0 && onJumpToAudit && (
+              <button
+                type="button"
+                onClick={onJumpToAudit}
+                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-900/40 print:hidden"
+              >
+                Review Issues
+                <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
+              </button>
+            )}
             <span className="font-mono text-[11px] text-slate-500 tabular-nums">
               {unitFixApplied ? 'Unit Fix: On' : 'Raw Units'}
             </span>
@@ -341,8 +351,29 @@ export function ExecutiveSnapshot({
             </div>
 
             {showHealthTip && (
-              <div className="mt-1 rounded border border-slate-200 bg-slate-900 px-2 py-1 text-[10px] text-white">
-                Measures how complete and accurate your official filings are (100 is perfect).
+              <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-900 p-2.5 text-[11px] text-white shadow-sm">
+                <div className="font-semibold">
+                  Health Score Breakdown (Starts at 100)
+                </div>
+                {healthStats.healthBreakdown.length === 0 ? (
+                  <p className="mt-1 text-emerald-300">
+                    No deductions — all filings are clean.
+                  </p>
+                ) : (
+                  <ul className="mt-1 space-y-0.5 tabular-nums">
+                    {healthStats.healthBreakdown.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-start justify-between gap-2 text-slate-200"
+                      >
+                        <span className="truncate">{item.label}</span>
+                        <span className="shrink-0 font-mono font-semibold text-amber-300">
+                          {item.points}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 

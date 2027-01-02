@@ -38,24 +38,10 @@ export function RevenueProfitChart({
   const missingYears = series.filter((p) => p.isMissing).map((p) => p.fy);
   const unitAnomalyYears = series.filter((p) => p.isUnitReconciled).map((p) => p.fy);
 
-  // Build plain-English 1-sentence smart summary from actual data
-  const latestPoint = validPoints[validPoints.length - 1];
-  const peakRevPoint = validPoints.reduce<ChartSeriesPoint | null>((best, curr) => {
-    if (!best || (curr.revenueInr ?? 0) > (best.revenueInr ?? 0)) return curr;
-    return best;
-  }, null);
-
-  let smartSummary = 'Upload a company filing file to see the financial trend summary.';
-  if (latestPoint && peakRevPoint) {
-    const peakStr = formatInr(peakRevPoint.revenueInr);
-    const marginStr =
-      latestPoint.marginPct !== null ? `${latestPoint.marginPct.toFixed(1)}%` : 'N/A';
-    const gapNote =
-      missingYears.length > 0
-        ? ` Note: FY ${missingYears.join(', ')} has a missing filing gap.`
-        : '';
-    smartSummary = `Revenue peaked at ${peakStr} (FY ${peakRevPoint.fy}), while net profit margin stood at ${marginStr} in FY ${latestPoint.fy}.${gapNote}`;
-  }
+  const readingGuide =
+    activeMode === 'margin'
+      ? 'Green/red bars show Net Profit Margin % (left axis); the navy line shows YoY Revenue Growth % (right axis). Missing years leave an explicit gap.'
+      : 'Bars show values normalized to ₹ Lakhs. Dashed amber bands mark missing filings (never plotted as ₹0); amber-outlined bars indicate a suspected unit typo.';
 
   return (
     <section
@@ -117,13 +103,13 @@ export function RevenueProfitChart({
         )}
       </div>
 
-      {/* "Explain This Chart" Smart Summary */}
+      {/* Chart Reading & Methodology Guide */}
       {hasData && (
         <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-900">
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Explain This Chart
+              How to Read This Chart
             </span>
             <button
               type="button"
@@ -141,7 +127,7 @@ export function RevenueProfitChart({
           </div>
           {showSummary && (
             <p className="mt-1 text-xs leading-relaxed text-slate-700">
-              {smartSummary}
+              {readingGuide}
             </p>
           )}
         </div>
@@ -153,8 +139,14 @@ export function RevenueProfitChart({
         </div>
       ) : (
         <>
-          <div className={`mt-3 w-full flex-1 ${compact ? 'h-52' : 'h-72 sm:h-80'}`}>
-            <ResponsiveContainer width="100%" height="100%">
+          <div
+            className={`mt-3 w-full ${
+              compact
+                ? 'h-56 min-h-[224px]'
+                : 'h-72 min-h-[288px] sm:h-80 sm:min-h-[320px]'
+            }`}
+          >
+            <ResponsiveContainer width="100%" height="100%" minHeight={compact ? 224 : 288}>
               {activeMode === 'margin' ? (
                 <ComposedChart
                   data={series}
@@ -397,7 +389,7 @@ export function RevenueProfitChart({
             </ResponsiveContainer>
           </div>
 
-          {/* Plain-Language Legends */}
+          {/* Plain-Language Legends with Non-Color Cues */}
           <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
             {activeMode !== 'margin' ? (
               <>
@@ -409,16 +401,16 @@ export function RevenueProfitChart({
                 )}
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
-                  Net Profit
+                  ▲ Net Profit
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
-                  Loss / Dip
+                  ▼ Loss / Dip
                 </span>
                 {missingYears.length > 0 && (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-amber-500 bg-amber-50" />
-                    Missing Filing
+                    ◌ Missing Filing
                   </span>
                 )}
               </>
@@ -426,11 +418,11 @@ export function RevenueProfitChart({
               <>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
-                  Positive Profit %
+                  ▲ Positive Profit %
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" />
-                  Loss %
+                  ▼ Loss %
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-0.5 w-4 bg-blue-900" />

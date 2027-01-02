@@ -1,12 +1,20 @@
-import { AlertTriangle, Landmark, Users } from 'lucide-react';
-import type { CleanedCompanyData } from '../lib/auditor';
+import { AlertTriangle, ArrowUpRight, Landmark, Users } from 'lucide-react';
+import type { AuditLogEntry, CleanedCompanyData } from '../lib/auditor';
 import { formatInr } from '../lib/story';
 
 interface GovernanceStripProps {
   cleanedData: CleanedCompanyData;
+  auditLog?: AuditLogEntry[];
+  resolvedIds?: Set<string>;
+  onInspectIssue?: (issueId: string) => void;
 }
 
-export function GovernanceStrip({ cleanedData }: GovernanceStripProps) {
+export function GovernanceStrip({
+  cleanedData,
+  auditLog = [],
+  resolvedIds,
+  onInspectIssue,
+}: GovernanceStripProps) {
   const { directors, initialCapitalInr, incorporationDate, shareAllotments, loans } =
     cleanedData;
 
@@ -127,11 +135,19 @@ export function GovernanceStrip({ cleanedData }: GovernanceStripProps) {
               </div>
             ))}
 
-            {loans.map((loan, idx) => (
+            {loans.map((loan, idx) => {
+              const linkedAudit = auditLog.find(
+                (a) =>
+                  (loan.repaidId && a.affectedRecord.includes(loan.repaidId)) ||
+                  (loan.registeredId && a.affectedRecord.includes(loan.registeredId))
+              );
+              const isResolved = linkedAudit ? resolvedIds?.has(linkedAudit.id) : false;
+
+              return (
               <div
                 key={`${loan.lender}-${idx}`}
                 className={`rounded-md border px-3 py-2 tabular-nums ${
-                  loan.hasChronologyAnomaly
+                  loan.hasChronologyAnomaly && !isResolved
                     ? 'border-rose-200 bg-rose-50/70'
                     : 'border-slate-100 bg-slate-50'
                 }`}
@@ -151,13 +167,28 @@ export function GovernanceStrip({ cleanedData }: GovernanceStripProps) {
                   </span>
                 </div>
                 {loan.hasChronologyAnomaly && (
-                  <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-rose-700">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                    Chronology anomaly: Repayment date precedes registration date.
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium">
+                    <span className={`inline-flex items-center gap-1.5 ${isResolved ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      {isResolved
+                        ? `Resolved (${linkedAudit?.id ?? 'Audit'})`
+                        : 'Chronology anomaly: Repayment date precedes registration date.'}
+                    </span>
+                    {onInspectIssue && linkedAudit && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectIssue(linkedAudit.id)}
+                        className="inline-flex items-center gap-0.5 font-mono font-semibold text-blue-900 hover:underline print:hidden"
+                      >
+                        Inspect {linkedAudit.id}
+                        <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
 
             {!incorporationDate && shareAllotments.length === 0 && loans.length === 0 && (
               <p className="text-slate-500">No capital or debt events recorded.</p>

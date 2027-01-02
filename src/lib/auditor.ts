@@ -22,6 +22,8 @@ export interface AuditLogEntry {
   detail: string;
   rawDiff?: string;
   normalizedDiff?: string;
+  relatedDate?: string;
+  verificationStatus?: 'Needs CA Review' | 'Recommended Fix' | 'Auto-Standardized';
   isUnitFixable?: boolean;
 }
 
@@ -80,6 +82,12 @@ export interface ShareAllotmentRecord {
   raisedInr: number | null;
 }
 
+export interface HealthDeduction {
+  id: string;
+  label: string;
+  points: number;
+}
+
 export interface DataHealthStats {
   totalRawFilings: number;
   verifiedCount: number;
@@ -87,6 +95,7 @@ export interface DataHealthStats {
   invalidCount: number;
   missingFyCount: number;
   healthScore: number;
+  healthBreakdown: HealthDeduction[];
 }
 
 export interface CleanedCompanyData {
@@ -282,6 +291,8 @@ export function auditCompanyFilings(
         detail: `The filing date "${dateRes.original}" used a DD/MM/YYYY format instead of standard YYYY-MM-DD. We automatically standardized it to ${dateRes.iso}.`,
         rawDiff: `filed: "${dateRes.original}"`,
         normalizedDiff: `filed: "${dateRes.iso}"`,
+        relatedDate: dateRes.iso ?? undefined,
+        verificationStatus: 'Auto-Standardized',
       });
     }
 
@@ -329,6 +340,8 @@ export function auditCompanyFilings(
           detail: `Filing ${id} (${form}${fyParsed ? `, FY ${fyParsed.fy}` : ''}) appeared twice with identical numbers. We kept one clean copy so it isn't counted twice.`,
           rawDiff: `2 identical records (${existing.rawFiled} & ${dateRes.original})`,
           normalizedDiff: `1 canonical record kept`,
+          relatedDate: dateRes.iso ?? undefined,
+          verificationStatus: 'Auto-Standardized',
         });
         continue;
       }
@@ -555,6 +568,8 @@ export function auditCompanyFilings(
         detail: `The loan from ${loan.lender} (${formatInrShort(loan.amountInr)}) shows a repayment date of ${loan.repaidDate} (${loan.repaidId}), which is ${daysBetween(loan.repaidDate, loan.registeredDate)} days earlier than its registration date ${loan.registeredDate} (${loan.registeredId}).`,
         rawDiff: `Repaid ${loan.repaidDate} < Registered ${loan.registeredDate}`,
         normalizedDiff: `Flagged for CA / legal date verification`,
+        relatedDate: `${loan.registeredDate} / ${loan.repaidDate}`,
+        verificationStatus: 'Needs CA Review',
       });
     }
   }
@@ -645,6 +660,7 @@ export function auditCompanyFilings(
           detail: `No Accounts filing was found on record for FY ${fy}. This creates a gap in the company's multi-year financial story.`,
           rawDiff: `FY ${fy} Accounts: Not found`,
           normalizedDiff: `Marked as Missing Filing gap`,
+          verificationStatus: 'Needs CA Review',
         });
 
         financialYears.push({
@@ -704,6 +720,8 @@ export function auditCompanyFilings(
           detail: `Original filing ${original.id} (Revenue ${formatInrShort(origRev)}) was replaced by revised filing ${chosenAcc.id} (Revenue ${formatInrShort(newRev)}).`,
           rawDiff: `${original.id}: Revenue ${formatInrShort(origRev)}`,
           normalizedDiff: `${chosenAcc.id} (Revised): Revenue ${formatInrShort(newRev)}`,
+          relatedDate: chosenAcc.filedIso ?? undefined,
+          verificationStatus: 'Auto-Standardized',
         });
       }
 
@@ -912,6 +930,8 @@ export function auditCompanyFilings(
         normalizedDiff: applySuspectedUnitFix
           ? `unit: "crores", revenue: ${suspectedScaledRev}`
           : `Unadjusted (raw): ${rawRevDisplay} [suspected ${suspectedScaledRev}]`,
+        relatedDate: curr.accountsFiledDate ?? undefined,
+        verificationStatus: 'Recommended Fix',
         isUnitFixable: true,
       });
     }
@@ -937,11 +957,27 @@ export function auditCompanyFilings(
   const invalidCount = duplicateCount + errorEventsCount;
 
   const totalRawFilings = dataset.filings.length;
-  const errorLogs = auditLog.filter((l) => l.severity === 'error').length;
-  const warningLogs = auditLog.filter(
-    (l) => l.severity === 'warning' || l.severity === 'duplicate'
-  ).length;
-  const rawScore = 100 - errorLogs * 10 - warningLogs * 4;
+  const healthBreakdown: HealthDeduction[] = [];
+  let totalDeductions = 0;
+
+  for (const log of auditLog) {
+    const pts =
+      log.severity === 'error'
+        ? 10
+        : log.severity === 'warning' || log.severity === 'duplicate'
+          ? 4
+          : 0;
+    if (pts > 0) {
+      totalDeductions += pts;
+      healthBreakdown.push({
+        id: log.id,
+        label: log.plainTitle ?? log.issue,
+        points: -pts,
+      });
+    }
+  }
+
+  const rawScore = 100 - totalDeductions;
   const healthScore = Math.max(0, Math.min(100, rawScore));
 
   const directors = Array.from(directorMap.values());
@@ -968,6 +1004,7 @@ export function auditCompanyFilings(
         invalidCount,
         missingFyCount,
         healthScore,
+        healthBreakdown,
       },
     },
     auditLog,

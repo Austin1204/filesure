@@ -142,4 +142,93 @@ describe('auditor & story pipeline on sample filings.json', () => {
       auditLog.some((l) => l.issue.includes('Revenue − Expenses ≠ Profit mismatch'))
     ).toBe(true);
   });
+
+  it('keeps Raw Units vs Unit Fix synchronized and never plots missing FY as zero', () => {
+    const parsed = validateAndParseJson(sampleFilings);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const rawAudit = auditCompanyFilings(parsed.data, {
+      applySuspectedUnitFix: false,
+    });
+    const fixedAudit = auditCompanyFilings(parsed.data, {
+      applySuspectedUnitFix: true,
+    });
+
+    const raw2324 = rawAudit.cleanedData.financialYears.find((y) => y.fy === '2023-24');
+    const fixed2324 = fixedAudit.cleanedData.financialYears.find((y) => y.fy === '2023-24');
+    expect(raw2324?.revenueInr).toBe(891_000);
+    expect(fixed2324?.revenueInr).toBe(89_100_000);
+
+    // Missing FY 2020-21 must stay null (never 0) across chartSeries and story
+    const fixedStory = buildCompanyStory(fixedAudit.cleanedData, fixedAudit.auditLog);
+    const missingPt = fixedStory.chartSeries.find((p) => p.fy === '2020-21');
+    expect(missingPt?.isMissing).toBe(true);
+    expect(missingPt?.revenueInr).toBeNull();
+    expect(missingPt?.profitInr).toBeNull();
+    expect(missingPt?.marginPct).toBeNull();
+    expect(missingPt?.yoyRevenuePct).toBeNull();
+
+    // Cross-page consistency for latest FY 2024-25
+    const latestChart = fixedStory.chartSeries[fixedStory.chartSeries.length - 1];
+    const latestTimeline =
+      fixedStory.timelineGroups[fixedStory.timelineGroups.length - 1];
+    expect(fixedStory.snapshot.latestRevenueFormatted).toBe('₹11.25 Cr');
+    expect(latestChart.revenueLakhs).toBe(1124.6);
+    expect(latestTimeline.revenueFormatted).toBe('₹11.25 Cr');
+  });
+
+  it('handles zero revenue and negative profit safely without NaN/Infinity', () => {
+    const parsed = validateAndParseJson({
+      company: 'Zero Rev Co',
+      filings: [
+        {
+          id: 'Z1',
+          form: 'Accounts',
+          filed: '2024-10-15',
+          financial_year: '2023-24',
+          unit: 'lakhs',
+          revenue: 0,
+          profit: -5.5,
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const audit = auditCompanyFilings(parsed.data);
+    const story = buildCompanyStory(audit.cleanedData, audit.auditLog);
+    expect(story.chartSeries[0].marginPct).toBeNull();
+    expect(story.chartSeries[0].isLoss).toBe(true);
+    expect(story.snapshot.latestProfitFormatted).toBe('-₹5.50 L');
+  });
+
+  it('assigns accurate performanceTier labels and auditable Health Score breakdown', () => {
+    const parsed = validateAndParseJson(sampleFilings);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const audit = auditCompanyFilings(parsed.data);
+    const story = buildCompanyStory(audit.cleanedData, audit.auditLog);
+
+    const fy1617 = story.timelineGroups.find((g) => g.groupKey === '2016-17');
+    const fy1920 = story.timelineGroups.find((g) => g.groupKey === '2019-20');
+    const fy2021 = story.timelineGroups.find((g) => g.groupKey === '2020-21');
+    const fy2425 = story.timelineGroups.find((g) => g.groupKey === '2024-25');
+
+    // Negative profit/margin/growth years must never be labeled Healthy Growth
+    expect(fy1617?.performanceTier).toBe('Declining or Loss-Making');
+    expect(fy1920?.performanceTier).toBe('Declining or Loss-Making');
+    expect(fy2021?.performanceTier).toBeNull();
+    expect(fy2425?.performanceTier).toBe('Healthy Growth');
+
+    // Health Score breakdown must reconcile with healthScore
+    const totalDeductions = audit.cleanedData.healthStats.healthBreakdown.reduce(
+      (sum, item) => sum + item.points,
+      0
+    );
+    expect(Math.max(0, 100 + totalDeductions)).toBe(
+      audit.cleanedData.healthStats.healthScore
+    );
+  });
 });

@@ -43,11 +43,17 @@ export interface ChartSeriesPoint {
   isUnitReconciled: boolean;
 }
 
+export type PerformanceTier =
+  | 'Healthy Growth'
+  | 'Flat'
+  | 'Declining or Loss-Making';
+
 export interface TimelineYearGroup {
   groupKey: string;
   label: string;
   sublabel: string;
   isMissingAccounts: boolean;
+  performanceTier: PerformanceTier | null;
   revenueFormatted: string | null;
   profitFormatted: string | null;
   marginFormatted: string | null;
@@ -113,6 +119,26 @@ function calcMarginPct(profit: number | null, revenue: number | null): number | 
   return (profit / revenue) * 100;
 }
 
+function computePerformanceTier(
+  fyRec: FinancialYearRecord | undefined,
+  marginPct: number | null,
+  yoyRevenuePct: number | null
+): PerformanceTier | null {
+  if (!fyRec || fyRec.isMissingAccounts || fyRec.revenueInr === null) {
+    return null;
+  }
+  const hasNegativeProfit = fyRec.profitInr !== null && fyRec.profitInr < 0;
+  const hasNegativeMargin = marginPct !== null && marginPct < 0;
+  const hasNegativeGrowth = yoyRevenuePct !== null && yoyRevenuePct < 0;
+
+  if (hasNegativeProfit || hasNegativeMargin || hasNegativeGrowth) {
+    return 'Declining or Loss-Making';
+  }
+  if (yoyRevenuePct !== null && yoyRevenuePct <= 5) {
+    return 'Flat';
+  }
+  return 'Healthy Growth';
+}
 function inferFyFromIsoDate(isoDate: string | null): string | null {
   if (!isoDate || isoDate.length < 7) return null;
   const year = Number(isoDate.slice(0, 4));
@@ -287,6 +313,11 @@ export function buildCompanyStory(
       label: `FY ${fyKey}`,
       sublabel,
       isMissingAccounts,
+      performanceTier: computePerformanceTier(
+        fyRec,
+        chartPoint?.marginPct ?? null,
+        chartPoint?.yoyRevenuePct ?? null
+      ),
       revenueFormatted: fyRec ? formatInr(fyRec.revenueInr) : null,
       profitFormatted: fyRec ? formatInr(fyRec.profitInr) : null,
       marginFormatted:
@@ -306,6 +337,7 @@ export function buildCompanyStory(
       label: 'Undated Filings',
       sublabel: 'Missing or unparseable filing dates',
       isMissingAccounts: false,
+      performanceTier: null,
       revenueFormatted: null,
       profitFormatted: null,
       marginFormatted: null,

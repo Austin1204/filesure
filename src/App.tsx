@@ -1,6 +1,5 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   BarChart3,
   Building2,
   CalendarClock,
@@ -48,6 +47,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('workspace');
   const [unitFixApplied, setUnitFixApplied] = useState(true);
   const [selectedFy, setSelectedFy] = useState<string | null>(null);
+  const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null);
   const [activePage, setActivePage] = useState<WorkspacePage>('overview');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -71,6 +71,56 @@ export function App() {
       story,
     };
   }, [rawSource, unitFixApplied]);
+
+  const storageKey = pipeline.ok
+    ? `filesure-resolved:${pipeline.cleanedData.companyName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')}`
+    : 'filesure-resolved:default';
+
+  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? new Set(JSON.parse(saved) as string[]) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setResolvedIds(saved ? new Set(JSON.parse(saved) as string[]) : new Set());
+    } catch {
+      setResolvedIds(new Set());
+    }
+  }, [storageKey]);
+
+  const handleToggleResolved = (id: string) => {
+    setResolvedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const handleInspectIssue = (issueId: string) => {
+    setFocusedIssueId(issueId);
+    setActivePage('audit-log');
+    setIsDrawerOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById(`audit-issue-${issueId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+  };
 
   const criticalCount = pipeline.ok
     ? pipeline.auditLog.filter((l) => l.severity === 'error').length
@@ -552,32 +602,17 @@ export function App() {
             </div>
           ) : (
             <>
-              {activePage !== 'overview' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('overview')}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 lg:min-h-0"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    Back to Overview
-                  </button>
-                  <span className="text-xs font-medium text-slate-500">
-                    {navItems.find((n) => n.id === activePage)?.label} ·{' '}
-                    {pipeline.cleanedData.companyName}
-                  </span>
-                </div>
-              )}
-
               {activePage === 'overview' && (
                 <OverviewSummary
                   cleanedData={pipeline.cleanedData}
                   auditLog={pipeline.auditLog}
                   story={pipeline.story}
+                  resolvedIds={resolvedIds}
                   criticalCount={criticalCount}
                   warningCount={warningCount}
                   unitFixApplied={unitFixApplied}
                   onNavigate={navigateTo}
+                  onInspectIssue={handleInspectIssue}
                 />
               )}
 
@@ -608,9 +643,10 @@ export function App() {
                 <AuditLog
                   auditLog={pipeline.auditLog}
                   healthStats={pipeline.cleanedData.healthStats}
-                  companyName={pipeline.cleanedData.companyName}
+                  resolvedIds={resolvedIds}
+                  onToggleResolved={handleToggleResolved}
+                  focusedIssueId={focusedIssueId}
                   unitFixApplied={unitFixApplied}
-                  onToggleUnitFix={() => setUnitFixApplied((u) => !u)}
                 />
               )}
 
@@ -622,7 +658,12 @@ export function App() {
               )}
 
               {activePage === 'governance' && (
-                <GovernanceStrip cleanedData={pipeline.cleanedData} />
+                <GovernanceStrip
+                  cleanedData={pipeline.cleanedData}
+                  auditLog={pipeline.auditLog}
+                  resolvedIds={resolvedIds}
+                  onInspectIssue={handleInspectIssue}
+                />
               )}
             </>
           )}

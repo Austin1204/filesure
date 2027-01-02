@@ -153,6 +153,9 @@ export function PrintReport({
       <AuditLog
         auditLog={auditLog}
         healthStats={cleanedData.healthStats}
+        resolvedIds={new Set()}
+        onToggleResolved={() => {}}
+        unitFixApplied={unitFixApplied}
         disablePagination
       />
 

@@ -30,8 +30,8 @@ export function FinancialLedger({
         </span>
       </div>
 
-      <div className="flex-1">
-        <table className="w-full table-fixed divide-y divide-slate-200 text-left text-xs tabular-nums">
+      <div className="flex-1 overflow-x-auto">
+        <table className="w-full min-w-[320px] table-fixed divide-y divide-slate-200 text-left text-xs tabular-nums">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <tr>
               <th className="w-[26%] px-3 py-2.5">FY</th>
@@ -62,9 +62,18 @@ export function FinancialLedger({
               return (
                 <tr
                   key={row.fy}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Inspect FY ${row.fy} in Company Story`}
                   onClick={() => onSelectFy(row.fy)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectFy(row.fy);
+                    }
+                  }}
                   title={statusTitle}
-                  className={`group cursor-pointer transition-colors ${
+                  className={`group cursor-pointer transition-colors focus-visible:outline-none focus-visible:bg-blue-50 ${
                     isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                   }`}
                 >

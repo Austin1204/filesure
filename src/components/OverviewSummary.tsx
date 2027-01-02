@@ -3,11 +3,12 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarClock,
+  Check,
   CheckCircle2,
-  Copy,
   Info,
   Landmark,
   ShieldCheck,
+  TrendingDown,
   Users,
 } from 'lucide-react';
 import type { AuditLogEntry, AuditSeverity, CleanedCompanyData } from '../lib/auditor';
@@ -27,35 +28,41 @@ interface OverviewSummaryProps {
   cleanedData: CleanedCompanyData;
   auditLog: AuditLogEntry[];
   story: CompanyStoryModel;
+  resolvedIds: Set<string>;
   criticalCount: number;
   warningCount: number;
   unitFixApplied: boolean;
   onNavigate: (page: WorkspacePage) => void;
+  onInspectIssue: (issueId: string) => void;
 }
 
 const SEVERITY_BADGE: Record<
   AuditSeverity,
-  { badge: string; Icon: typeof AlertCircle; label: string }
+  { badge: string; Icon: typeof AlertCircle; label: 'Critical' | 'Warning' | 'Info'; rank: number }
 > = {
   error: {
     badge: 'bg-rose-50 text-rose-700 border-rose-200',
     Icon: AlertCircle,
-    label: 'Needs Fix',
+    label: 'Critical',
+    rank: 0,
   },
   warning: {
     badge: 'bg-amber-50 text-amber-800 border-amber-200',
     Icon: AlertTriangle,
     label: 'Warning',
+    rank: 1,
   },
   duplicate: {
     badge: 'bg-amber-50 text-amber-800 border-amber-200',
-    Icon: Copy,
-    label: 'Merged',
+    Icon: AlertTriangle,
+    label: 'Warning',
+    rank: 1,
   },
   info: {
     badge: 'bg-slate-100 text-slate-700 border-slate-200',
     Icon: Info,
-    label: 'Cleaned',
+    label: 'Info',
+    rank: 2,
   },
 };
 
@@ -63,36 +70,45 @@ export function OverviewSummary({
   cleanedData,
   auditLog,
   story,
+  resolvedIds,
   criticalCount,
   warningCount,
   unitFixApplied,
   onNavigate,
+  onInspectIssue,
 }: OverviewSummaryProps) {
   const topIssues = [...auditLog]
     .sort((a, b) => {
-      const rank = { error: 0, warning: 1, duplicate: 2, info: 3 };
-      return rank[a.severity] - rank[b.severity];
+      const resA = resolvedIds.has(a.id) ? 1 : 0;
+      const resB = resolvedIds.has(b.id) ? 1 : 0;
+      if (resA !== resB) return resA - resB;
+      return SEVERITY_BADGE[a.severity].rank - SEVERITY_BADGE[b.severity].rank;
     })
     .slice(0, 2);
 
-  // Build 3 concise, plain-English story highlights from actual data
-  const storyHighlights: { fy: string; text: string; tone: 'good' | 'warn' | 'neutral' }[] = [];
+  // Build 3 concise, plain-English story highlights using shared performanceTier
+  const storyHighlights: {
+    fy: string;
+    text: string;
+    tier: 'good' | 'warn' | 'loss' | 'neutral';
+  }[] = [];
   const latestGroup = story.timelineGroups[story.timelineGroups.length - 1];
   const missingGroup = story.timelineGroups.find((g) => g.isMissingAccounts);
   const firstGroup = story.timelineGroups[0];
 
   if (latestGroup) {
+    const tierLabel = latestGroup.performanceTier ? ` (${latestGroup.performanceTier})` : '';
     storyHighlights.push({
       fy: latestGroup.label,
-      text: latestGroup.sublabel,
-      tone: 'good',
+      text: `${latestGroup.sublabel}${tierLabel}`,
+      tier: latestGroup.performanceTier === 'Declining or Loss-Making' ? 'loss' : 'good',
     });
   }
   if (missingGroup) {
     storyHighlights.push({
       fy: missingGroup.label,
       text: 'Missing Accounts filing gap detected',
-      tone: 'warn',
+      tier: 'warn',
     });
   }
   if (firstGroup && firstGroup.groupKey !== latestGroup?.groupKey) {
@@ -101,7 +117,7 @@ export function OverviewSummary({
       text: cleanedData.incorporationDate
         ? `Incorporated ${cleanedData.incorporationDate} (${formatInr(cleanedData.initialCapitalInr)} capital)`
         : firstGroup.sublabel,
-      tone: 'neutral',
+      tier: 'neutral',
     });
   }
 
@@ -118,7 +134,7 @@ export function OverviewSummary({
         onJumpToAudit={() => onNavigate('audit-log')}
       />
 
-      {/* 1-Minute Executive Takeaway Strip */}
+      {/* Single Narrative Summary: 1-Minute Takeaway */}
       {story.snapshot.oneMinuteNarrative && (
         <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs">
           <span className="font-semibold text-blue-900">1-Minute Takeaway:</span>{' '}
@@ -177,25 +193,37 @@ export function OverviewSummary({
                 topIssues.map((item) => {
                   const meta = SEVERITY_BADGE[item.severity];
                   const Icon = meta.Icon;
+                  const isResolved = resolvedIds.has(item.id);
                   return (
-                    <li
-                      key={item.id}
-                      className="flex items-start justify-between gap-2.5 rounded border border-slate-100 bg-slate-50/80 px-3 py-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium leading-snug text-slate-900">
-                          {item.plainTitle ?? item.issue}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
-                          {item.affectedRecord}
-                        </p>
-                      </div>
-                      <span
-                        className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badge}`}
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => onInspectIssue(item.id)}
+                        className="flex w-full items-start justify-between gap-2.5 rounded border border-slate-100 bg-slate-50/80 px-3 py-2 text-left transition-colors hover:border-blue-900/30 hover:bg-blue-50/30"
                       >
-                        <Icon className="h-3 w-3" strokeWidth={1.75} />
-                        {meta.label}
-                      </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium leading-snug text-slate-900">
+                            {item.plainTitle ?? item.issue}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
+                            {item.id} · {item.affectedRecord}
+                          </p>
+                        </div>
+                        <div className="mt-0.5 flex shrink-0 flex-col items-end gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badge}`}
+                          >
+                            <Icon className="h-3 w-3" strokeWidth={1.75} />
+                            {meta.label}
+                          </span>
+                          {isResolved && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-700">
+                              <Check className="h-2.5 w-2.5" strokeWidth={2} />
+                              Resolved
+                            </span>
+                          )}
+                        </div>
+                      </button>
                     </li>
                   );
                 })
@@ -224,16 +252,18 @@ export function OverviewSummary({
 
             <ul className="mt-2.5 space-y-2">
               {storyHighlights.map((item) => (
-                <li
-                  key={item.fy}
-                  className="flex items-start gap-2 text-xs"
-                >
-                  {item.tone === 'good' ? (
+                <li key={item.fy} className="flex items-start gap-2 text-xs">
+                  {item.tier === 'good' ? (
                     <CheckCircle2
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
                       strokeWidth={1.75}
                     />
-                  ) : item.tone === 'warn' ? (
+                  ) : item.tier === 'loss' ? (
+                    <TrendingDown
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
+                      strokeWidth={1.75}
+                    />
+                  ) : item.tier === 'warn' ? (
                     <AlertTriangle
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
                       strokeWidth={1.75}
