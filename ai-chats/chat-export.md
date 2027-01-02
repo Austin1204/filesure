@@ -2744,3 +2744,49 @@ push
 <ADDITIONAL_METADATA>
 The current local time is: 2027-01-02T17:48:17+05:30.
 </ADDITIONAL_METADATA>
+
+
+### Assistant
+
+Updated [chat-export.md](file:///D:/filesure-story/ai-chats/chat-export.md) (40 turns) and pushed everything to **https://github.com/Austin1204/filesure.git** on `main` (commit `3a21b6a`).
+
+GitHub Actions is automatically deploying the final build to **https://austin1204.github.io/filesure/**.
+
+
+## User (Turn 41)
+
+<USER_REQUEST>
+Overview audit titles are truncated, and the financial ledger requires horizontal scrolling.     	Compact chart labels and small text reduce readability. Some controls compete for space.   fix rgese issues 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2027-01-02T17:52:35+05:30.
+</ADDITIONAL_METADATA>
+
+
+### Assistant
+
+6/6 unit tests passed; waiting for `npm run build` to finish.
+
+
+### Assistant
+
+All 4 readability & layout issues have been fixed and verified (`npm test`: **6/6 passed**, `npm run build`: **0 errors**):
+
+1. **Full Audit Titles on Overview** ([OverviewSummary.tsx](file:///D:/filesure-story/src/components/OverviewSummary.tsx#L181-L202)):
+   - Removed `truncate` from the Top Audit Issues titles so the full plain-English explanation wraps cleanly without cutting off.
+2. **Zero Horizontal Scroll on Financial Ledger** ([FinancialLedger.tsx](file:///D:/filesure-story/src/components/FinancialLedger.tsx), [App.tsx](file:///D:/filesure-story/src/App.tsx#L584-L606)):
+   - Widened the Financials desktop split to `lg:grid-cols-12` (`7` cols chart / `5` cols ledger), merged the status dot inline beside `FY`, and used `w-full table-fixed` with balanced column widths so the entire table fits cleanly with zero horizontal scrolling.
+3. **Larger, Readable Chart Labels & Legends** ([RevenueProfitChart.tsx](file:///D:/filesure-story/src/components/RevenueProfitChart.tsx)):
+   - Restored full `2016-17`–`2024-25` X-axis labels (`fontSize: 11`, `interval="preserveStartEnd"`), bumped Y-axis ticks to `11px` with wider margins (`44px`/`48px`/`54px`), and increased legend text to `text-xs`.
+
+Say **"push"** whenever you're ready to push these updates to GitHub Pages!
+
+
+## User (Turn 42)
+
+<USER_REQUEST>
+push 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2027-01-02T17:53:53+05:30.
+</ADDITIONAL_METADATA>

@@ -21,24 +21,23 @@ export function FinancialLedger({
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Financial Ledger</h3>
-          <p className="text-[11px] text-slate-500">
-            Click a row to inspect in Timeline
+          <p className="text-xs text-slate-500">
+            Select a year to inspect its full story
           </p>
         </div>
-        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+        <span className="font-mono text-xs text-slate-500 tabular-nums">
           {chartSeries.length} FYs
         </span>
       </div>
 
-      <div className="flex-1 overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-xs tabular-nums">
+      <div className="flex-1">
+        <table className="w-full table-fixed divide-y divide-slate-200 text-left text-xs tabular-nums">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="px-3 py-2">FY</th>
-              <th className="px-3 py-2 text-right">Revenue</th>
-              <th className="px-3 py-2 text-right">Profit</th>
-              <th className="px-3 py-2 text-right">Margin</th>
-              <th className="px-2.5 py-2 text-center">St</th>
+              <th className="w-[26%] px-3 py-2.5">FY</th>
+              <th className="w-[27%] px-2 py-2.5 text-right">Revenue</th>
+              <th className="w-[27%] px-2 py-2.5 text-right">Profit</th>
+              <th className="w-[20%] px-3 py-2.5 text-right">Margin</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -64,14 +63,20 @@ export function FinancialLedger({
                 <tr
                   key={row.fy}
                   onClick={() => onSelectFy(row.fy)}
-                  className={`cursor-pointer transition-colors ${
+                  title={statusTitle}
+                  className={`group cursor-pointer transition-colors ${
                     isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] font-semibold text-slate-900">
-                    {row.fy}
+                  <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`}
+                      />
+                      <span>{row.fy}</span>
+                    </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium text-blue-900">
+                  <td className="px-2 py-2.5 text-right font-medium text-blue-900">
                     {row.isMissing ? (
                       <span className="text-[11px] font-normal text-amber-700">
                         Missing
@@ -81,22 +86,17 @@ export function FinancialLedger({
                     )}
                   </td>
                   <td
-                    className={`whitespace-nowrap px-3 py-2.5 text-right font-medium ${
+                    className={`px-2 py-2.5 text-right font-medium ${
                       row.isLoss ? 'text-rose-600' : 'text-emerald-600'
                     }`}
                   >
                     {row.isMissing ? '—' : formatInr(row.profitInr)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-600">
-                    {formatPct(row.marginPct, false)}
-                  </td>
-                  <td className="px-2.5 py-2.5 text-center" title={statusTitle}>
-                    <span className="inline-flex items-center gap-1">
-                      <span
-                        className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`}
-                      />
+                  <td className="px-3 py-2.5 text-right text-slate-600">
+                    <span className="inline-flex items-center justify-end gap-0.5">
+                      <span>{formatPct(row.marginPct, false)}</span>
                       <ChevronRight
-                        className="h-3 w-3 text-slate-300 group-hover:text-blue-900"
+                        className="h-3.5 w-3.5 text-slate-300 group-hover:text-blue-900"
                         strokeWidth={1.75}
                       />
                     </span>

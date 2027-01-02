@@ -585,15 +585,15 @@ export function App() {
                 <section
                   id="financials"
                   aria-label="Financial Performance Workspace"
-                  className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+                  className="grid grid-cols-1 gap-4 lg:grid-cols-12"
                 >
-                  <div className="lg:col-span-2">
+                  <div className="lg:col-span-7">
                     <RevenueProfitChart
                       series={pipeline.story.chartSeries}
                       unitFixApplied={unitFixApplied}
                     />
                   </div>
-                  <div className="lg:col-span-1">
+                  <div className="lg:col-span-5">
                     <FinancialLedger
                       cleanedData={pipeline.cleanedData}
                       chartSeries={pipeline.story.chartSeries}
