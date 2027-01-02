@@ -22,7 +22,7 @@ interface AuditLogProps {
 
 type AuditUrgencyFilter = 'all' | 'immediate' | 'warnings' | 'clear';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 4;
 
 const SEVERITY_META: Record<
   AuditSeverity,
@@ -219,7 +219,11 @@ export function AuditLog({
           No issues in this category.
         </div>
       ) : (
-        <div className="mt-4 space-y-2.5">
+        <div
+          className={`mt-4 grid gap-3 ${
+            disablePagination ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+          }`}
+        >
           {visibleRows.map((entry) => {
             const meta = SEVERITY_META[entry.severity];
             const Icon = meta.Icon;

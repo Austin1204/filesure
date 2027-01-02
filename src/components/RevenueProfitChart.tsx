@@ -153,7 +153,7 @@ export function RevenueProfitChart({
         </div>
       ) : (
         <>
-          <div className={`mt-4 w-full flex-1 ${compact ? 'h-64' : 'h-72 sm:h-80'}`}>
+          <div className={`mt-3 w-full flex-1 ${compact ? 'h-52' : 'h-72 sm:h-80'}`}>
             <ResponsiveContainer width="100%" height="100%">
               {activeMode === 'margin' ? (
                 <ComposedChart

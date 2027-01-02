@@ -12,6 +12,8 @@ import {
   Landmark,
   LayoutDashboard,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Printer,
   RefreshCw,
   ShieldCheck,
@@ -47,6 +49,7 @@ export function App() {
   const [unitFixApplied, setUnitFixApplied] = useState(true);
   const [selectedFy, setSelectedFy] = useState<string | null>(null);
   const [activePage, setActivePage] = useState<WorkspacePage>('overview');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -234,7 +237,7 @@ export function App() {
             <div className="text-[11px] text-slate-500">Company Story</div>
           </div>
         </div>
-        {isMobileDrawer && (
+        {isMobileDrawer ? (
           <button
             type="button"
             onClick={() => setIsDrawerOpen(false)}
@@ -242,6 +245,16 @@ export function App() {
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(false)}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            className="hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:inline-flex"
+          >
+            <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
           </button>
         )}
       </div>
@@ -421,8 +434,14 @@ export function App() {
   return (
     <div className="flex min-h-screen overflow-x-hidden bg-slate-50 text-slate-900">
       {/* Desktop Fixed Left Sidebar (lg+) */}
-      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-64 lg:shrink-0 lg:border-r lg:border-slate-200 print:hidden">
-        {renderSidebarContent(false)}
+      <aside
+        className={`hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 transition-all duration-200 print:hidden ${
+          isSidebarOpen
+            ? 'lg:w-64 lg:border-r lg:border-slate-200'
+            : 'lg:w-0 lg:overflow-hidden lg:border-r-0'
+        }`}
+      >
+        <div className="h-full w-64">{renderSidebarContent(false)}</div>
       </aside>
 
       {/* Mobile Slide-Over Drawer (< lg) */}
@@ -456,6 +475,20 @@ export function App() {
                 className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
               >
                 <Menu className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen((prev) => !prev)}
+                aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                title={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+                className="hidden items-center justify-center rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 lg:inline-flex"
+              >
+                {isSidebarOpen ? (
+                  <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+                )}
               </button>
 
               <div className="flex min-w-0 items-center gap-2 text-xs sm:text-sm">
@@ -503,7 +536,7 @@ export function App() {
         </header>
 
         {/* Single-Page View Content (Subsections hidden until selected) */}
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 pb-20 sm:px-6 lg:px-8 lg:py-4 lg:pb-6">
           {!pipeline.ok ? (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 text-rose-900">
               <h2 className="text-base font-semibold">{pipeline.error.errorTitle}</h2>
